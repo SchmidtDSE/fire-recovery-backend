@@ -22,7 +22,7 @@ from src.util.date_windows import window_bounds
 from src.util.geo_ops import Bounds
 from src.v2.identity.grid import Grid, metric_size
 from src.v2.identity.job_id import CanonicalRequest
-from src.v2.sensors import SENSOR_MASKS
+from src.v2.sensors import mask_spec
 from src.v2.templates import render_paragraph
 
 SIDECAR_ENV = "FIRE_SEVERITY_SIDECAR"
@@ -121,9 +121,21 @@ def method() -> Dict[str, Any]:
     return loaded
 
 
+def scene_selection(canonical: CanonicalRequest) -> str:
+    """fire:scene_selection: the method's rule, then the request's filter."""
+    rule: str = method()["scene_selection"]
+    if canonical.scene_filter is None:
+        return rule
+    return (
+        f"{rule}; then only scenes with {canonical.scene_filter.describe()} "
+        f"(fire:scene_filter)"
+    )
+
+
 def lineage(canonical: CanonicalRequest, grid: Grid, provenance: Provenance) -> str:
     """The method in plain language: processing:lineage and the catalog README."""
     source = provenance.source
+    mask = mask_spec(canonical.sensor, canonical.mask)
     return render_paragraph(
         LINEAGE_TEMPLATE,
         sensor=canonical.sensor,
@@ -132,7 +144,12 @@ def lineage(canonical: CanonicalRequest, grid: Grid, provenance: Provenance) -> 
         prefire=canonical.prefire_window,
         postfire=canonical.postfire_window,
         bands=source.bands,
-        mask_description=SENSOR_MASKS[canonical.sensor].description,
+        mask_values=mask.values,
+        mask_description=mask.description,
+        scene_filter=(
+            canonical.scene_filter.describe() if canonical.scene_filter else None
+        ),
+        pinned=source.pinned,
         composite=COMPOSITE,
         resampling=RESAMPLING,
         resolution=grid.resolution,
@@ -163,7 +180,7 @@ def build_sidecar(
     start, _ = window_bounds(*canonical.prefire_window)
     _, end = window_bounds(*canonical.postfire_window)
     resolution, cells = h3_cover(grid.footprint())
-    mask = SENSOR_MASKS[canonical.sensor]
+    mask = mask_spec(canonical.sensor, canonical.mask)
     properties: Dict[str, Any] = {
         "start_datetime": utc_text(start),
         "end_datetime": utc_text(end - timedelta(seconds=1)),
@@ -172,7 +189,7 @@ def build_sidecar(
         "fire:pipeline_version": canonical.pipeline_version,
         "fire:sensor": canonical.sensor,
         "fire:composite": COMPOSITE,
-        "fire:scene_selection": method()["scene_selection"],
+        "fire:scene_selection": scene_selection(canonical),
         "fire:scaling": method()["scaling"],
         "fire:resampling": RESAMPLING,
         "fire:prefire_window": list(canonical.prefire_window),
@@ -185,6 +202,11 @@ def build_sidecar(
             "values": list(mask.values),
             "description": mask.description,
         },
+        **(
+            {"fire:scene_filter": canonical.scene_filter.model_dump(exclude_none=True)}
+            if canonical.scene_filter
+            else {}
+        ),
         **provenance.to_stac_properties(),
         "processing:lineage": lineage(canonical, grid, provenance),
         "processing:software": software_versions(git_sha),

@@ -28,6 +28,10 @@ AGENTS.md.
 | `$fire_id-perimeter/` | Only if the request was made with a perimeter | The perimeter as submitted, as GeoParquet and PMTiles. |
 | `$fire_id-hex/` | Only if the request asked for H3 resolutions | Each index sampled onto H3 cells, one Parquet table per resolution, for SQL and joins with other H3 layers. Approximate. |
 
+## Processing choices
+
+$processing_notes
+
 ## Data access patterns
 
 - **Rasters:** open the COG URLs directly with GDAL, rasterio, rioxarray or geotiff.js; don't
@@ -38,8 +42,8 @@ AGENTS.md.
   cells.
 - **Metadata:** the method is recorded on each item: `processing:lineage` (prose), each
   asset's `processing:expression` (the formula), and `fire:*` properties (`fire:grid`,
-  `fire:prefire_scenes`, `fire:postfire_scenes`, `fire:mask`, `fire:pipeline_version`,
-  `fire:job_id`).
+  `fire:prefire_scenes`, `fire:postfire_scenes`, `fire:mask`, `fire:source`,
+  `fire:scene_filter` when one was set, `fire:pipeline_version`, `fire:job_id`).
 
 ```python
 import rasterio

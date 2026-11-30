@@ -77,25 +77,60 @@ def test_operator_mail_ends_with_the_trace() -> None:
     assert body.endswith('Request:\n{"a":1}\n\n' + trace)
 
 
-def test_lineage_is_one_paragraph() -> None:
-    text = render_paragraph(
-        "lineage.txt.j2",
-        sensor="sentinel-2",
-        provider="Element 84",
-        collection="sentinel-2-l2a",
-        prefire=["2020-08-01", "2020-08-15"],
-        postfire=["2020-08-24", "2020-09-06"],
-        bands={"nir": "nir08", "swir": "swir22", "mask": "scl"},
-        mask_description="SCL: cloud",
-        composite="median",
-        resampling="nearest",
-        resolution=20.0,
-        epsg=32611,
-        pipeline_version=2,
-    )
+LINEAGE = dict(
+    sensor="sentinel-2",
+    provider="Element 84",
+    collection="sentinel-2-l2a",
+    prefire=["2020-08-01", "2020-08-15"],
+    postfire=["2020-08-24", "2020-09-06"],
+    bands={"nir": "nir08", "swir": "swir22", "mask": "scl"},
+    mask_values=(8, 9),
+    mask_description="SCL: cloud",
+    scene_filter=None,
+    pinned=False,
+    composite="median",
+    resampling="nearest",
+    resolution=20.0,
+    epsg=32611,
+    pipeline_version=2,
+)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {},
+        {"mask_values": (), "mask_description": "none"},
+        {"scene_filter": "platform sentinel-2a", "pinned": True},
+    ],
+)
+def test_lineage_is_one_paragraph(changes: dict) -> None:
+    text = render_paragraph("lineage.txt.j2", **{**LINEAGE, **changes})
     assert "\n" not in text and "  " not in text
+    assert " ," not in text and " ." not in text and ",," not in text
     assert "onto a 20 m grid in EPSG:32611" in text
     assert text.endswith("Pipeline version 2.")
+
+
+def test_lineage_states_the_options() -> None:
+    default = render_paragraph("lineage.txt.j2", **LINEAGE)
+    assert "flagged in the scl band (SCL: cloud), are excluded, and" in default
+    unmasked = render_paragraph(
+        "lineage.txt.j2", **{**LINEAGE, "mask_values": (), "mask_description": "none"}
+    )
+    assert (
+        "nodata) are excluded (the request asked for no scl quality mask, so cloudy "
+        "observations are included), and"
+    ) in unmasked
+    chosen = render_paragraph(
+        "lineage.txt.j2",
+        **{**LINEAGE, "scene_filter": "platform sentinel-2a", "pinned": True},
+    )
+    assert "(STAC collection sentinel-2-l2a, named in the request)." in chosen
+    assert (
+        "only the newest processing baseline is kept. The request kept only scenes "
+        "with platform sentinel-2a."
+    ) in chosen
 
 
 def test_a_missing_value_is_an_error_not_a_blank() -> None:

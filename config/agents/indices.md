@@ -55,6 +55,10 @@ filled=False)` for the pixels whose centres fall inside.
   RdNBR 0 to 0.8, RBR 0 to 0.5) on matplotlib's YlOrRd, which is TiTiler's `ylorrd`. These
   are display choices, not class breaks.
 
+## Processing choices
+
+$processing_notes
+
 ## Data quality & usage notes
 
 - **RdNBR blows up where prefire vegetation is sparse.** Its denominator is
@@ -65,8 +69,9 @@ filled=False)` for the pixels whose centres fall inside.
 - **The rasters cover a buffered box, not the fire.** Clip to a perimeter or zone before
   summarising.
 - **Composites, not scenes.** Each pixel is the median of its clear observations in the
-  window. Clouds, shadows and snow are masked first (the classes are in `fire:mask`). A
-  pixel's value can therefore come from different dates for prefire and postfire.
+  window. Observations flagged in the quality band are masked first: by default clouds,
+  shadows and snow, and the codes actually used are in `fire:mask`. A pixel's value can
+  therefore come from different dates for prefire and postfire.
 - **No classes are stored.** The analyst chooses the thresholds.
 
 ## Example queries

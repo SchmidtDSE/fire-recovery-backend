@@ -1,9 +1,9 @@
 """
 Provenance for the satellite scenes an analysis was actually computed from.
 
-Which STAC provider served an analysis is decided at run time: the provider
-chain is tried in order and the first one with scenes in every window wins
-(see ``StacEndpointHandler.search_windows``). Two runs of the same request can
+Which STAC provider served an analysis is decided at run time, unless the
+request pinned one: the provider chain is tried in order and the first one
+with scenes in every window wins (see ``StacEndpointHandler.search_windows``). Two runs of the same request can
 therefore resolve to different providers and scene lists, so the choice is
 recorded with the results rather than inferred from the request.
 
@@ -70,9 +70,16 @@ class SourceData(BaseModel):
         ...,
         description="Logical band name (nir, swir, mask) to the provider's asset key",
     )
+    pinned: bool = Field(
+        False,
+        description="True if the request named this provider (no fallback); false "
+        "if it was the first in the chain with scenes in every window",
+    )
 
     @classmethod
-    def from_mapping(cls, provider: StacMapping, sensor: str) -> "SourceData":
+    def from_mapping(
+        cls, provider: StacMapping, sensor: str, pinned: bool = False
+    ) -> "SourceData":
         return cls(
             provider=provider.name,
             provider_id=provider.id.name,
@@ -80,6 +87,7 @@ class SourceData(BaseModel):
             collection=provider.collection,
             sensor=sensor,
             bands=provider.bands(),
+            pinned=pinned,
         )
 
 

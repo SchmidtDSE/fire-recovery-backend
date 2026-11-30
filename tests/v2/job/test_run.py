@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytest
 
 from src.models.provenance import Provenance
+from src.v2.catalog import agents
 from src.v2.job import run as runner
 from src.v2.catalog.build import item_directory
 from src.v2.identity.grid import Grid
@@ -80,6 +81,7 @@ def stages(
     def build_catalog(workdir: Path, *args: Any, **kwargs: Any) -> Any:
         calls["perimeter"] = kwargs.get("perimeter")
         calls["hex_tables"] = kwargs.get("hex_tables")
+        calls["processing_notes"] = kwargs.get("processing_notes")
         return SimpleNamespace(root=workdir, warnings=0)
 
     monkeypatch.setattr(runner, "build_catalog", build_catalog)
@@ -128,6 +130,16 @@ def test_success_writes_one_record_and_one_email(
         item_directory(ctx.workdir, ctx.fire_id, "rbr") / "rbr.thumb.jpg"
     ]
     assert not ctx.workdir.exists()
+    assert stages["processing_notes"] == agents.DEFAULT_PROCESSING
+
+
+def test_processing_options_reach_the_agents_notes(
+    ctx: RunContext, stages: Dict[str, Any]
+) -> None:
+    chosen = ctx.canonical.model_copy(update={"provider": "element-84"})
+    ctx = replace(ctx, canonical=chosen)
+    assert run(ctx, FakeStore(), FakeMailer()) == EXIT_OK  # type: ignore[arg-type]
+    assert "**Provider pinned.** Only Element 84" in stages["processing_notes"]
 
 
 def test_a_perimeter_is_built_and_linked_in_the_record(

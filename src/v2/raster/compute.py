@@ -26,7 +26,7 @@ from src.v2.identity.grid import Grid
 from src.v2.raster.indices import INDICES, Composites, Index
 from src.v2.raster.load import ScaledScenes, geobox, load_block
 from src.v2.raster.mask import clear
-from src.v2.sensors import SENSOR_MASKS
+from src.v2.sensors import SENSOR_MASKS, MaskSpec
 
 logger = logging.getLogger(__name__)
 
@@ -111,12 +111,15 @@ def window_medians(
     sensor: str,
     block: GeoBox,
     threads: int,
+    mask: Optional[MaskSpec] = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Median NIR and SWIR reflectance of the clear observations over a block.
 
     Each scaling group is read and converted with its own scale and offset.
-    NaN where a pixel has no clear observation in the window.
+    NaN where a pixel has no clear observation in the window. ``mask`` is the
+    request's (``sensors.mask_spec``); None means the sensor's default.
     """
+    spec = mask if mask is not None else SENSOR_MASKS[sensor]
     shape = (block.shape.y, block.shape.x)
     observations = []
     for group in window:
@@ -125,7 +128,7 @@ def window_medians(
             continue
         nir = loaded[provider.nir_band].values
         swir = loaded[provider.swir_band].values
-        ok = clear(nir, swir, loaded[provider.mask_band].values, SENSOR_MASKS[sensor])
+        ok = clear(nir, swir, loaded[provider.mask_band].values, spec)
         days = (
             list(loaded["time"].values.astype("datetime64[D]"))
             if "time" in loaded.coords
@@ -204,6 +207,7 @@ def compute_rasters(
     out_dir: Path,
     threads: int,
     indices: Sequence[Index] = INDICES,
+    mask: Optional[MaskSpec] = None,
 ) -> Dict[str, Path]:
     """Write one float32 GeoTIFF per index over the grid, block by block.
 
@@ -238,9 +242,11 @@ def compute_rasters(
             f"of up to {side} px"
         )
         for number, (sub, window) in enumerate(all_blocks, start=1):
-            pre_nir, pre_swir = window_medians(prefire, provider, sensor, sub, threads)
+            pre_nir, pre_swir = window_medians(
+                prefire, provider, sensor, sub, threads, mask
+            )
             post_nir, post_swir = window_medians(
-                postfire, provider, sensor, sub, threads
+                postfire, provider, sensor, sub, threads, mask
             )
             composites = Composites.from_medians(pre_nir, pre_swir, post_nir, post_swir)
             for index in indices:

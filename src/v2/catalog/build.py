@@ -162,6 +162,7 @@ def build_catalog(
     catalog_url: str,
     perimeter: Optional[Perimeter] = None,
     hex_tables: Optional[HexTables] = None,
+    processing_notes: str = agents.DEFAULT_PROCESSING,
 ) -> CatalogResult:
     """Lay out the COGs, build the catalog with portolan, validate it with rashid.
 
@@ -169,6 +170,9 @@ def build_catalog(
     push never uploads it. A perimeter becomes its own collection, and so do
     the H3 tables. ``catalog_url`` is the public URL the catalog's folder will
     be published at, without a trailing slash: each AGENTS.md links to it.
+    ``processing_notes`` (``agents.processing_notes``) tells the catalog's and
+    the indices' AGENTS.md how the request's processing differs from the
+    default.
     """
     root = workdir / "catalog" / fire_id
     for name, cog in cogs.items():
@@ -209,6 +213,7 @@ def build_catalog(
         "fire_id": fire_id,
         "fire_event_name": fire_event_name,
         "catalog_url": catalog_url,
+        "processing_notes": processing_notes,
     }
     agents.write_agents(root, agents.CATALOG, **names)
     agents.write_agents(root / fire_id, agents.INDICES, **names)

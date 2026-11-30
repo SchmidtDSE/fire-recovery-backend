@@ -3,8 +3,9 @@
 A job id is the uuid5 of a canonical JSON form of the request. The form holds
 only what the product depends on: the operation, the pipeline version, the
 name, the sensor, the two windows verbatim, the WebMercatorQuad tile range the
-buffered geometry snaps to, for a perimeter to publish, the perimeter, and
-the H3 resolutions of any hex tables requested.
+buffered geometry snaps to, for a perimeter to publish, the perimeter, the
+H3 resolutions of any hex tables requested, and any processing option that
+differs from the default (mask codes, scene filter, provider pin).
 Areas of interest that snap to the same tiles share an id, and so share one
 published analysis; a perimeter's analysis is its own, so its catalog can hold
 it. The Job receives this form and nothing else, so everything it publishes is
@@ -28,10 +29,12 @@ from src.v2.constants import PIPELINE_VERSION
 from src.v2.identity.grid import TileRange, snap_tiles
 from src.v2.identity.request import (
     MICRODEGREES_PER_DEGREE,
+    ProviderKey,
     QuantizedParts,
+    SceneFilter,
     SeverityRequest,
 )
-from src.v2.sensors import Sensor
+from src.v2.sensors import Sensor, default_mask_values
 
 # Hardcoded, identical everywhere, never changed: every v2 id is derived under it.
 NAMESPACE = uuid.UUID("231ee4f8-4e8e-4430-a29a-a947b57488bb")
@@ -57,12 +60,28 @@ class CanonicalRequest(BaseModel):
     # The H3 tables to publish (options.h3_resolutions), sorted and unique. Left out
     # of the JSON when absent, like the perimeter.
     h3_resolutions: Optional[tuple[int, ...]] = None
+    # Processing options (severity-options-2026-11), each left out when unset:
+    # the mask codes, sorted and unique, only when they differ from the
+    # sensor's default; the scene filter in its canonical form; the provider pin.
+    mask: Optional[tuple[int, ...]] = None
+    scene_filter: Optional[SceneFilter] = None
+    provider: Optional[ProviderKey] = None
 
     @model_validator(mode="after")
-    def _resolutions_are_canonical(self) -> "CanonicalRequest":
-        levels = self.h3_resolutions
-        if levels is not None and list(levels) != sorted(set(levels)):
-            raise ValueError("h3_resolutions must be sorted and unique")
+    def _sets_are_canonical(self) -> "CanonicalRequest":
+        for name, values in (
+            ("h3_resolutions", self.h3_resolutions),
+            ("mask", self.mask),
+        ):
+            if values is not None and list(values) != sorted(set(values)):
+                raise ValueError(f"{name} must be sorted and unique")
+        if self.mask is not None and self.mask == default_mask_values(self.sensor):
+            raise ValueError("A mask equal to the sensor's default is left out")
+        if (
+            self.scene_filter is not None
+            and self.scene_filter.canonical() != self.scene_filter
+        ):
+            raise ValueError("scene_filter must be canonical")
         return self
 
     def to_json(self) -> str:
@@ -118,6 +137,7 @@ def canonical_request(
         ValueError: if the buffered box falls outside the tile grid.
     """
     padded = padded if padded is not None else buffered_box(request)
+    options = request.options
     return CanonicalRequest(
         operation=OPERATION,
         pipeline_version=pipeline_version,
@@ -129,9 +149,10 @@ def canonical_request(
         perimeter=(
             request.quantized() if request.geometry_kind == "perimeter" else None
         ),
-        h3_resolutions=(
-            request.options.resolutions() if request.options is not None else None
-        ),
+        h3_resolutions=options.resolutions() if options else None,
+        mask=options.mask_values(request.sensor) if options else None,
+        scene_filter=options.canonical_scene_filter() if options else None,
+        provider=options.provider if options else None,
     )
 
 

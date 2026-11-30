@@ -41,6 +41,7 @@ from src.v2.identity.grid import (
 )
 from src.v2.identity.job_id import buffered_box, canonical_request
 from src.v2.service.k8s import KubernetesLauncher, TargetProfile
+from src.v2.service.options import SensorsInfo, sensors_info
 from src.v2.service.launcher import (
     DispatchUnavailable,
     JobSpec,
@@ -335,6 +336,17 @@ def get_severity_status(
             job_id=job_id, state="failed", error="The job ended without a result record"
         )
     raise HTTPException(404, f"No analysis {job_id}")
+
+
+@router.get("/sensors", response_model=SensorsInfo)
+def get_sensors() -> SensorsInfo:
+    """Each sensor's processing options: mask codes and their default, scene
+    filter values and providers, with every option's description.
+
+    A client builds its advanced options from this and shows each description
+    as the option's tooltip.
+    """
+    return sensors_info()
 
 
 def status_from_record(job_id: str, record: Dict[str, Any]) -> SeverityStatus:

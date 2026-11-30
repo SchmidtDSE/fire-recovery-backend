@@ -175,6 +175,43 @@ def vectors() -> List[Dict[str, Any]]:
         "about_100_km_box",
         variant(geometry=box(-121.2, 39.4, -120.05, 40.3)),
     )
+    # Processing options (severity-options-2026-11): sets enter sorted and
+    # unique, and the sensor's default mask counts as no option.
+    add(
+        "mask_equal_to_default",
+        variant(options={"mask": [11, 10, 9, 8, 3, 1, 0]}),
+        same_as="base_polygon",
+    )
+    add("no_mask", variant(options={"mask": []}), differs_from="base_polygon")
+    add(
+        "scene_filter",
+        variant(
+            options={
+                "scene_filter": {
+                    "max_cloud_cover": 30,
+                    "platforms": ["sentinel-2b", "sentinel-2a"],
+                }
+            }
+        ),
+        differs_from="base_polygon",
+    )
+    add(
+        "scene_filter_reordered",
+        variant(
+            options={
+                "scene_filter": {
+                    "platforms": ["sentinel-2a", "sentinel-2b", "sentinel-2a"],
+                    "max_cloud_cover": 30.0,
+                }
+            }
+        ),
+        same_as="scene_filter",
+    )
+    add(
+        "provider_pinned",
+        variant(options={"provider": "planetary-computer"}),
+        differs_from="base_polygon",
+    )
     return out
 
 

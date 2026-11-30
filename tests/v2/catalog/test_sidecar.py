@@ -120,3 +120,70 @@ def test_an_incomplete_method_record_is_caught() -> None:
     del props["fire:scaling"]
     props["fire:resampling"] = ""
     assert missing_method_properties(props) == ["fire:scaling", "fire:resampling"]
+
+
+def test_default_processing_is_recorded_as_such(
+    canonical: CanonicalRequest,
+    grid: Grid,
+    provenance: Provenance,
+    index_cogs: Dict[str, Path],
+) -> None:
+    props = build_sidecar(canonical, "j", grid, provenance, index_cogs)["properties"]
+    assert "fire:scene_filter" not in props
+    assert props["fire:source"]["pinned"] is False
+    assert "(fire:scene_filter)" not in props["fire:scene_selection"]
+    assert "named in the request" not in props["processing:lineage"]
+
+
+def test_processing_options_are_recorded(
+    canonical: CanonicalRequest,
+    grid: Grid,
+    provenance: Provenance,
+    index_cogs: Dict[str, Path],
+) -> None:
+    from src.v2.identity.request import SceneFilter
+
+    chosen = canonical.model_copy(
+        update={
+            "mask": (8, 9),
+            "scene_filter": SceneFilter(max_cloud_cover=20, platforms=["sentinel-2a"]),
+        }
+    )
+    pinned = provenance.model_copy(
+        update={"source": provenance.source.model_copy(update={"pinned": True})}
+    )
+    props = build_sidecar(chosen, "j", grid, pinned, index_cogs)["properties"]
+    assert props["fire:mask"] == {
+        "band": "scl",
+        "kind": "classes",
+        "values": [8, 9],
+        "description": "SCL: medium-probability cloud, high-probability cloud",
+    }
+    assert props["fire:scene_filter"] == {
+        "max_cloud_cover": 20.0,
+        "platforms": ["sentinel-2a"],
+    }
+    assert props["fire:scene_selection"].endswith(
+        "; then only scenes with scene cloud cover at most 20% and platform "
+        "sentinel-2a (fire:scene_filter)"
+    )
+    assert props["fire:source"]["pinned"] is True
+    lineage = props["processing:lineage"]
+    assert "named in the request" in lineage
+    assert "kept only scenes with scene cloud cover at most 20%" in lineage
+    assert "(SCL: medium-probability cloud, high-probability cloud)" in lineage
+
+
+def test_no_mask_is_said_plainly(
+    canonical: CanonicalRequest,
+    grid: Grid,
+    provenance: Provenance,
+    index_cogs: Dict[str, Path],
+) -> None:
+    unmasked = canonical.model_copy(update={"mask": ()})
+    props = build_sidecar(unmasked, "j", grid, provenance, index_cogs)["properties"]
+    assert props["fire:mask"]["values"] == []
+    assert missing_method_properties(props) == []
+    lineage = props["processing:lineage"]
+    assert "no scl quality mask, so cloudy observations are included" in lineage
+    assert "flagged in the" not in lineage
