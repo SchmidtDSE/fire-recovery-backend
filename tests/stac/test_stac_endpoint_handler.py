@@ -12,6 +12,7 @@ Reflectance scaling is tested with the v2 loader (tests/v2/test_load.py).
 import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pytest
@@ -225,6 +226,7 @@ class TestSearchWindows:
         monkeypatch: pytest.MonkeyPatch,
         catalog: Dict[str, Dict[str, List[str]]],
         failing: Optional[str] = None,
+        **options: Any,
     ) -> Any:
         clients: Dict[str, FakeClient] = {}
 
@@ -238,7 +240,7 @@ class TestSearchWindows:
             "src.stac.stac_endpoint_handler.PystacClient.open", open_client
         )
         result = StacEndpointHandler().search_windows(
-            (-116.1, 33.8, -116.0, 33.9), [PRE, POST], "sentinel-2"
+            (-116.1, 33.8, -116.0, 33.9), [PRE, POST], "sentinel-2", **options
         )
         return result, clients
 
@@ -309,6 +311,85 @@ class TestSearchWindows:
         catalog = {E84: {"2023-06-01": ["2023-06-04T18:40:00"]}}
         with pytest.raises(RuntimeError, match="every window"):
             self._search(monkeypatch, catalog)
+
+    BOTH = {
+        E84: {
+            "2023-06-01": ["2023-06-04T18:40:00", "2023-06-07T18:40:00"],
+            "2023-06-17": ["2023-06-19T18:40:00"],
+        },
+        MPC: {
+            "2023-06-01": ["2023-06-04T18:40:00", "2023-06-07T18:40:00"],
+            "2023-06-17": ["2023-06-19T18:40:00", "2023-06-21T18:40:00"],
+        },
+    }
+
+    def test_keep_drops_scenes_after_search(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        result, clients = self._search(
+            monkeypatch, self.BOTH, keep=lambda item: "06-04" not in item.id
+        )
+        assert result.provider.id is StacProvider.ELEMENT_84
+        assert [[i.id for i in w] for w in result.windows] == [
+            ["item-2023-06-07T18:40:00"],
+            ["item-2023-06-19T18:40:00"],
+        ]
+        assert "filter" not in clients[E84].searches[0], "never sent to the provider"
+
+    def test_falls_back_when_keep_empties_a_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        result, _ = self._search(
+            monkeypatch, self.BOTH, keep=lambda item: "06-19" not in item.id
+        )
+        assert result.provider.id is StacProvider.MICROSOFT_PLANETARY_COMPUTER
+        assert [len(w) for w in result.windows] == [2, 1]
+
+    def test_an_emptying_filter_is_named_in_the_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        with pytest.raises(
+            RuntimeError, match="^The scene filter \\(platform x\\) leaves no"
+        ):
+            self._search(
+                monkeypatch,
+                self.BOTH,
+                keep=lambda item: False,
+                keep_description="the scene filter (platform x)",
+            )
+
+    def test_only_searches_one_provider_with_no_fallback(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        catalog = {
+            E84: {"2023-06-01": ["2023-06-04T18:40:00"]},
+            **{MPC: self.BOTH[MPC]},
+        }
+        with pytest.raises(RuntimeError, match="every window"):
+            self._search(monkeypatch, catalog, only=StacProvider.ELEMENT_84)
+        result, clients = self._search(
+            monkeypatch, catalog, only=StacProvider.MICROSOFT_PLANETARY_COMPUTER
+        )
+        assert result.provider.id is StacProvider.MICROSOFT_PLANETARY_COMPUTER
+        assert E84 not in clients
+
+    def test_only_a_provider_the_sensor_lacks_is_an_error(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+    ) -> None:
+        config = json.loads(Path("config/stac_providers.json").read_text())
+        config["sensors"]["sentinel-2"]["providers"] = config["sensors"]["sentinel-2"][
+            "providers"
+        ][:1]
+        path = tmp_path / "providers.json"
+        path.write_text(json.dumps(config))
+        handler = StacEndpointHandler(stac_provider_json_path=str(path))
+        with pytest.raises(ValueError, match="does not serve"):
+            handler.search_windows(
+                (-116.1, 33.8, -116.0, 33.9),
+                [PRE, POST],
+                "sentinel-2",
+                only=StacProvider.MICROSOFT_PLANETARY_COMPUTER,
+            )
 
 
 class TestSignForRead:

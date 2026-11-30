@@ -152,6 +152,63 @@ def test_h3_resolutions_are_part_of_the_job_id(
     assert stored["h3_resolutions"] == [12, 13]
 
 
+def test_processing_options_are_part_of_the_job_id(
+    client: TestClient, store: FakeStore
+) -> None:
+    options = {
+        "mask": [9, 8],
+        "scene_filter": {"platforms": ["sentinel-2b", "sentinel-2a"]},
+        "provider": "element-84",
+    }
+    body = client.post("/v2/severity", json={**BODY, "options": options}).json()
+    assert body["job_id"] != JOB_ID
+    stored = json.loads(store.texts[request_key(body["job_id"])])
+    assert stored["mask"] == [8, 9]
+    assert stored["scene_filter"] == {"platforms": ["sentinel-2a", "sentinel-2b"]}
+    assert stored["provider"] == "element-84"
+
+
+def test_the_default_mask_hits_the_same_analysis(client: TestClient) -> None:
+    options = {"mask": [11, 10, 9, 8, 3, 1, 0]}
+    body = client.post("/v2/severity", json={**BODY, "options": options}).json()
+    assert body["job_id"] == JOB_ID
+
+
+def test_options_the_sensor_lacks_are_refused(client: TestClient) -> None:
+    for options in ({"mask": [12]}, {"scene_filter": {"platforms": ["landsat-9"]}}):
+        response = client.post("/v2/severity", json={**BODY, "options": options})
+        assert response.status_code == 422
+
+
+def test_sensors_describe_every_option(client: TestClient) -> None:
+    response = client.get("/v2/sensors")
+    assert response.status_code == 200
+    body = response.json()
+    by_sensor = {s["sensor"]: s for s in body["sensors"]}
+    assert set(by_sensor) == {"sentinel-2", "landsat"}
+    s2 = by_sensor["sentinel-2"]
+    assert s2["default"] is True and s2["mask_band"] == "SCL"
+    assert [c["code"] for c in s2["mask_codes"] if c["default"]] == [
+        0, 1, 3, 8, 9, 10, 11,
+    ]  # fmt: skip
+    assert s2["platforms"] == ["sentinel-2a", "sentinel-2b", "sentinel-2c"]
+    assert [p["key"] for p in s2["providers"]] == ["element-84", "planetary-computer"]
+    assert [p["key"] for p in by_sensor["landsat"]["providers"]] == [
+        "planetary-computer",
+        "element-84",
+    ]
+    assert by_sensor["landsat"]["mask_kind"] == "bits"
+    assert set(body["option_descriptions"]) == {
+        "h3_resolutions",
+        "mask",
+        "scene_filter",
+        "scene_filter.max_cloud_cover",
+        "scene_filter.platforms",
+        "provider",
+    }
+    assert all(body["option_descriptions"].values())
+
+
 def test_an_h3_table_over_the_cell_limit_is_refused(
     client: TestClient, launcher: FakeLauncher, monkeypatch: pytest.MonkeyPatch
 ) -> None:

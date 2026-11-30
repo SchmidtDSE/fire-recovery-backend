@@ -32,6 +32,7 @@ from src.v2.raster.pipeline import compute
 from src.v2.catalog.build import item_directory
 from src.v2.catalog.portolan_plugin import COLLECTION_THUMBNAIL_INDEX, thumbnail_file
 from src.v2.catalog.publish import catalog_prefix, publish
+from src.v2.catalog import agents
 from src.v2.catalog import hex as hex_tables
 from src.v2.catalog.perimeter import (
     PERIMETER_FILE,
@@ -134,6 +135,7 @@ def analyze(ctx: RunContext, store: Store) -> ResultRecord:
         catalog_url=store.public_url(catalog_prefix(ctx.fire_id)),
         perimeter=perimeter_of(canonical),
         hex_tables=hex_tables_of(canonical),
+        processing_notes=agents.processing_notes(canonical),
     )
     catalog_url = publish(catalog.root, ctx.fire_id, store)
     collection_prefix = f"{catalog_prefix(ctx.fire_id)}/{ctx.fire_id}"

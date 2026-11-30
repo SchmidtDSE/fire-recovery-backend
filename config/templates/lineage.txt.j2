@@ -5,18 +5,20 @@
   a name it doesn't pass fails the build.
 -#}
 Burn severity from {{ sensor }} surface reflectance served by {{ provider }}
-(STAC collection {{ collection }}).
+(STAC collection {{ collection }}{% if pinned %}, named in the request{% endif %}).
 
 For each window (prefire {{ prefire[0] }} to {{ prefire[1] }}, postfire
 {{ postfire[0] }} to {{ postfire[1] }}), every scene covering the area is used,
 except that where a provider lists one Sentinel-2 acquisition under several
 processings, only the newest processing baseline is kept.
+{%- if scene_filter %} The request kept only scenes with {{ scene_filter }}.{% endif %}
 
 Each scene's NIR ({{ bands.nir }}) and SWIR ({{ bands.swir }}) digital numbers
 are converted to reflectance with that scene's own published scale and offset
 (reflectance = DN x scale + offset). Observations whose NIR or SWIR reflectance
-is not above 0 (which includes the products' nodata), or that are flagged in the
-{{ bands.mask }} band ({{ mask_description }}), are excluded, and
+is not above 0 (which includes the products' nodata){% if mask_values %}, or that are flagged in the
+{{ bands.mask }} band ({{ mask_description }}),{% endif %} are excluded{% if not mask_values %} (the request asked for no {{ bands.mask }}
+quality mask, so cloudy observations are included){% endif %}, and
 the per-pixel {{ composite }} of the remaining observations forms each window's
 composite.
 

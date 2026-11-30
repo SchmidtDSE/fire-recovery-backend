@@ -1,8 +1,10 @@
 """The POST /v2/severity request: validation and geometry normalization.
 
 The server validates and never transforms what reaches the job id (D8, D20).
-The geometry is the exception, by design, and so are the H3 resolutions, a set
-whose order and repeats mean nothing: they enter the key sorted and unique. An area of interest enters the key
+The geometry is the exception, by design, and so are the option sets whose
+order and repeats mean nothing (H3 resolutions, mask codes, platforms): they
+enter the key sorted and unique, and a mask equal to the sensor's default
+enters it as no mask option at all. An area of interest enters the key
 only through its bounds (design §6); a perimeter to publish enters it whole.
 Both go through the same normalization, the deterministic-job-id D10 steps
 that matter for either: unwrapping a Feature, dropping Z, and quantizing to
@@ -12,6 +14,7 @@ two files describing one boundary differently are two perimeters.
 
 import math
 from datetime import timedelta
+from functools import lru_cache
 from typing import Annotated, Any, Literal, Optional, Union
 
 import numpy as np
@@ -19,6 +22,11 @@ from geojson_pydantic import Feature, MultiPolygon, Polygon
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from shapely.geometry import MultiPoint, box, mapping
 
+from src.stac.stac_endpoint_handler import (
+    PROVIDER_KEYS,
+    StacMapping,
+    StacProviderConfig,
+)
 from src.util.date_windows import window_bounds
 from src.util.geo_ops import Bounds
 from src.v2.constants import (
@@ -29,7 +37,13 @@ from src.v2.constants import (
     MAX_WINDOW_DAYS,
 )
 from src.v2.identity.grid import check_extent
-from src.v2.sensors import SENSOR_DEFAULT, Sensor
+from src.v2.sensors import (
+    SENSOR_DEFAULT,
+    SENSOR_PLATFORMS,
+    Sensor,
+    default_mask_values,
+    mask_spec,
+)
 
 FIRE_EVENT_NAME_PATTERN = r"^[A-Za-z0-9_-]+$"
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
@@ -123,8 +137,82 @@ def quantized_parts(geometry: Union[Polygon, MultiPolygon, Feature]) -> Quantize
 H3Resolution = Annotated[int, Field(ge=H3_MIN_RESOLUTION, le=H3_MAX_RESOLUTION)]
 
 
+Platform = Literal[
+    "sentinel-2a", "sentinel-2b", "sentinel-2c", "landsat-8", "landsat-9"
+]
+ProviderKey = Literal["element-84", "planetary-computer"]
+MaskCode = Annotated[int, Field(ge=0, le=15)]
+CLOUD_COVER_PROPERTY = "eo:cloud_cover"
+PLATFORM_PROPERTY = "platform"
+
+
+class SceneFilter(BaseModel):
+    """Which scenes to use: an allowlist of scene properties (severity-options §3).
+
+    Applied by the job to what the provider returned, never sent to it as a
+    query, with each value normalized first, so a filter behaves the same at
+    every provider.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    max_cloud_cover: Optional[float] = Field(
+        default=None,
+        ge=0,
+        le=100,
+        description=(
+            "Drop whole scenes whose reported cloud cover (eo:cloud_cover) is above "
+            "this percentage. It is the cloud cover of the entire ~100 km tile, not "
+            "of your fire, and scenes that don't report it are dropped. The pixel "
+            "mask already removes cloudy pixels, so most analyses don't need this."
+        ),
+    )
+    platforms: Optional[list[Platform]] = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Use only scenes from these satellites (the scene's platform, compared "
+            "ignoring case). They must belong to the request's sensor. Omit for all."
+        ),
+    )
+
+    def canonical(self) -> Optional["SceneFilter"]:
+        """Platforms sorted and unique; None when nothing is filtered."""
+        platforms = sorted(set(self.platforms)) if self.platforms else None
+        if self.max_cloud_cover is None and platforms is None:
+            return None
+        return SceneFilter(max_cloud_cover=self.max_cloud_cover, platforms=platforms)
+
+    def keeps(self, properties: dict[str, Any]) -> bool:
+        """Whether a scene with these STAC item properties passes."""
+        if self.max_cloud_cover is not None:
+            cover = properties.get(CLOUD_COVER_PROPERTY)
+            if not isinstance(cover, (int, float)) or cover > self.max_cloud_cover:
+                return False
+        if self.platforms is not None:
+            platform = properties.get(PLATFORM_PROPERTY)
+            if not isinstance(platform, str):
+                return False
+            if platform.strip().lower() not in self.platforms:
+                return False
+        return True
+
+    def keeps_item(self, item: Any) -> bool:
+        """Whether a STAC item (anything with ``properties``) passes."""
+        return self.keeps(item.properties)
+
+    def describe(self) -> str:
+        """The filter in words, e.g. 'cloud cover at most 30% and platform sentinel-2b'."""
+        parts = []
+        if self.max_cloud_cover is not None:
+            parts.append(f"scene cloud cover at most {self.max_cloud_cover:g}%")
+        if self.platforms:
+            parts.append(f"platform {' or '.join(self.platforms)}")
+        return " and ".join(parts) or "no filter"
+
+
 class SeverityOptions(BaseModel):
-    """Optional outputs beyond the index COGs. Each one set is part of the job id."""
+    """Optional outputs and processing choices. Each one set is part of the job id."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -139,11 +227,79 @@ class SeverityOptions(BaseModel):
         ),
     )
 
+    mask: Optional[list[MaskCode]] = Field(
+        default=None,
+        description=(
+            "Quality codes that mark an observation unusable before each window's "
+            "median is taken: Sentinel-2 SCL classes, or Landsat QA_PIXEL bits. "
+            "Replaces the default, which drops clouds, cloud shadow, cirrus, snow "
+            "and defective pixels; [] masks nothing. Nodata is always dropped. "
+            "Fewer codes keep more observations but let clouds into the composite. "
+            "GET /v2/sensors lists each sensor's codes and its default. A set: "
+            "order and repeats don't matter, and the default itself counts as "
+            "omitted."
+        ),
+    )
+    scene_filter: Optional[SceneFilter] = Field(
+        default=None,
+        description=(
+            "Use only scenes whose properties pass this allowlist. Omit to use "
+            "every scene in each window."
+        ),
+    )
+    provider: Optional[ProviderKey] = Field(
+        default=None,
+        description=(
+            "Search only this STAC provider, with no fallback. By default the "
+            "providers are tried in the order GET /v2/sensors lists them, and the "
+            "first with scenes in both windows is used. Every provider's scenes are "
+            "converted to the same surface reflectance."
+        ),
+    )
+
     def resolutions(self) -> Optional[tuple[int, ...]]:
         """The requested resolutions as a set: sorted, without repeats."""
         if not self.h3_resolutions:
             return None
         return tuple(sorted(set(self.h3_resolutions)))
+
+    def mask_values(self, sensor: str) -> Optional[tuple[int, ...]]:
+        """The mask codes as a set, or None for the sensor's default."""
+        if self.mask is None:
+            return None
+        values = tuple(sorted(set(self.mask)))
+        return None if values == default_mask_values(sensor) else values
+
+    def canonical_scene_filter(self) -> Optional[SceneFilter]:
+        return self.scene_filter.canonical() if self.scene_filter else None
+
+
+def check_options(options: SeverityOptions, sensor: str) -> None:
+    """The checks on options that depend on the sensor.
+
+    Raises:
+        ValueError: for a mask code or platform the sensor doesn't have, or a
+            provider that doesn't serve it.
+    """
+    if options.mask is not None:
+        mask_spec(sensor, options.mask)
+    platforms = options.scene_filter.platforms if options.scene_filter else None
+    foreign = sorted(set[str](platforms or ()) - set(SENSOR_PLATFORMS[sensor]))
+    if foreign:
+        raise ValueError(
+            f"scene_filter.platforms {foreign} aren't {sensor} platforms; expected "
+            f"some of {list(SENSOR_PLATFORMS[sensor])}"
+        )
+    if options.provider is not None:
+        served = {p.id for p in provider_chain(sensor)}
+        if PROVIDER_KEYS[options.provider] not in served:
+            raise ValueError(f"Provider {options.provider!r} doesn't serve {sensor}")
+
+
+@lru_cache(maxsize=None)
+def provider_chain(sensor: str) -> tuple[StacMapping, ...]:
+    """The configured providers for a sensor, in fallback order."""
+    return tuple(StacProviderConfig.load_from_file().get_providers(sensor))
 
 
 def window_days(window: list[str]) -> float:
@@ -238,6 +394,8 @@ class SeverityRequest(BaseModel):
         postfire_start, _ = window_bounds(*self.postfire_window)
         if prefire_end > postfire_start:
             raise ValueError("prefire_window must end before postfire_window starts")
+        if self.options is not None:
+            check_options(self.options, self.sensor)
         return self
 
     def quantized(self) -> QuantizedParts:

@@ -1329,6 +1329,403 @@
     }
    },
    "job_id": "aaae751d-8205-5540-93fd-74cf1ca19540"
+  },
+  {
+   "name": "mask_equal_to_default",
+   "request_body": {
+    "fire_event_name": "Geology_Fire",
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -116.098276,
+        33.929925
+       ],
+       [
+        -116.098276,
+        33.880794
+       ],
+       [
+        -116.019318,
+        33.880794
+       ],
+       [
+        -116.019318,
+        33.929925
+       ],
+       [
+        -116.098276,
+        33.929925
+       ]
+      ]
+     ]
+    },
+    "prefire_window": [
+     "2023-06-01",
+     "2023-06-09"
+    ],
+    "postfire_window": [
+     "2023-06-17",
+     "2023-06-22"
+    ],
+    "options": {
+     "mask": [
+      11,
+      10,
+      9,
+      8,
+      3,
+      1,
+      0
+     ]
+    }
+   },
+   "same_as": "base_polygon",
+   "canonical": {
+    "fire_event_name": "Geology_Fire",
+    "operation": "fire_severity_v2",
+    "pipeline_version": 4,
+    "postfire_window": [
+     "2023-06-17",
+     "2023-06-22"
+    ],
+    "prefire_window": [
+     "2023-06-01",
+     "2023-06-09"
+    ],
+    "sensor": "sentinel-2",
+    "tiles": {
+     "tms": "WebMercatorQuad",
+     "x": [
+      5815,
+      5824
+     ],
+     "y": [
+      13096,
+      13103
+     ],
+     "z": 15
+    }
+   },
+   "job_id": "89092ff6-f64a-53fc-8ee1-e02db7fd05a3"
+  },
+  {
+   "name": "no_mask",
+   "request_body": {
+    "fire_event_name": "Geology_Fire",
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -116.098276,
+        33.929925
+       ],
+       [
+        -116.098276,
+        33.880794
+       ],
+       [
+        -116.019318,
+        33.880794
+       ],
+       [
+        -116.019318,
+        33.929925
+       ],
+       [
+        -116.098276,
+        33.929925
+       ]
+      ]
+     ]
+    },
+    "prefire_window": [
+     "2023-06-01",
+     "2023-06-09"
+    ],
+    "postfire_window": [
+     "2023-06-17",
+     "2023-06-22"
+    ],
+    "options": {
+     "mask": []
+    }
+   },
+   "differs_from": "base_polygon",
+   "canonical": {
+    "fire_event_name": "Geology_Fire",
+    "mask": [],
+    "operation": "fire_severity_v2",
+    "pipeline_version": 4,
+    "postfire_window": [
+     "2023-06-17",
+     "2023-06-22"
+    ],
+    "prefire_window": [
+     "2023-06-01",
+     "2023-06-09"
+    ],
+    "sensor": "sentinel-2",
+    "tiles": {
+     "tms": "WebMercatorQuad",
+     "x": [
+      5815,
+      5824
+     ],
+     "y": [
+      13096,
+      13103
+     ],
+     "z": 15
+    }
+   },
+   "job_id": "4fa2bcfe-8e19-553c-ade8-c25f2ef69a02"
+  },
+  {
+   "name": "scene_filter",
+   "request_body": {
+    "fire_event_name": "Geology_Fire",
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -116.098276,
+        33.929925
+       ],
+       [
+        -116.098276,
+        33.880794
+       ],
+       [
+        -116.019318,
+        33.880794
+       ],
+       [
+        -116.019318,
+        33.929925
+       ],
+       [
+        -116.098276,
+        33.929925
+       ]
+      ]
+     ]
+    },
+    "prefire_window": [
+     "2023-06-01",
+     "2023-06-09"
+    ],
+    "postfire_window": [
+     "2023-06-17",
+     "2023-06-22"
+    ],
+    "options": {
+     "scene_filter": {
+      "max_cloud_cover": 30,
+      "platforms": [
+       "sentinel-2b",
+       "sentinel-2a"
+      ]
+     }
+    }
+   },
+   "differs_from": "base_polygon",
+   "canonical": {
+    "fire_event_name": "Geology_Fire",
+    "operation": "fire_severity_v2",
+    "pipeline_version": 4,
+    "postfire_window": [
+     "2023-06-17",
+     "2023-06-22"
+    ],
+    "prefire_window": [
+     "2023-06-01",
+     "2023-06-09"
+    ],
+    "scene_filter": {
+     "max_cloud_cover": 30.0,
+     "platforms": [
+      "sentinel-2a",
+      "sentinel-2b"
+     ]
+    },
+    "sensor": "sentinel-2",
+    "tiles": {
+     "tms": "WebMercatorQuad",
+     "x": [
+      5815,
+      5824
+     ],
+     "y": [
+      13096,
+      13103
+     ],
+     "z": 15
+    }
+   },
+   "job_id": "6c511956-fd4e-5d6f-9091-89d88f3b188d"
+  },
+  {
+   "name": "scene_filter_reordered",
+   "request_body": {
+    "fire_event_name": "Geology_Fire",
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -116.098276,
+        33.929925
+       ],
+       [
+        -116.098276,
+        33.880794
+       ],
+       [
+        -116.019318,
+        33.880794
+       ],
+       [
+        -116.019318,
+        33.929925
+       ],
+       [
+        -116.098276,
+        33.929925
+       ]
+      ]
+     ]
+    },
+    "prefire_window": [
+     "2023-06-01",
+     "2023-06-09"
+    ],
+    "postfire_window": [
+     "2023-06-17",
+     "2023-06-22"
+    ],
+    "options": {
+     "scene_filter": {
+      "platforms": [
+       "sentinel-2a",
+       "sentinel-2b",
+       "sentinel-2a"
+      ],
+      "max_cloud_cover": 30.0
+     }
+    }
+   },
+   "same_as": "scene_filter",
+   "canonical": {
+    "fire_event_name": "Geology_Fire",
+    "operation": "fire_severity_v2",
+    "pipeline_version": 4,
+    "postfire_window": [
+     "2023-06-17",
+     "2023-06-22"
+    ],
+    "prefire_window": [
+     "2023-06-01",
+     "2023-06-09"
+    ],
+    "scene_filter": {
+     "max_cloud_cover": 30.0,
+     "platforms": [
+      "sentinel-2a",
+      "sentinel-2b"
+     ]
+    },
+    "sensor": "sentinel-2",
+    "tiles": {
+     "tms": "WebMercatorQuad",
+     "x": [
+      5815,
+      5824
+     ],
+     "y": [
+      13096,
+      13103
+     ],
+     "z": 15
+    }
+   },
+   "job_id": "6c511956-fd4e-5d6f-9091-89d88f3b188d"
+  },
+  {
+   "name": "provider_pinned",
+   "request_body": {
+    "fire_event_name": "Geology_Fire",
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -116.098276,
+        33.929925
+       ],
+       [
+        -116.098276,
+        33.880794
+       ],
+       [
+        -116.019318,
+        33.880794
+       ],
+       [
+        -116.019318,
+        33.929925
+       ],
+       [
+        -116.098276,
+        33.929925
+       ]
+      ]
+     ]
+    },
+    "prefire_window": [
+     "2023-06-01",
+     "2023-06-09"
+    ],
+    "postfire_window": [
+     "2023-06-17",
+     "2023-06-22"
+    ],
+    "options": {
+     "provider": "planetary-computer"
+    }
+   },
+   "differs_from": "base_polygon",
+   "canonical": {
+    "fire_event_name": "Geology_Fire",
+    "operation": "fire_severity_v2",
+    "pipeline_version": 4,
+    "postfire_window": [
+     "2023-06-17",
+     "2023-06-22"
+    ],
+    "prefire_window": [
+     "2023-06-01",
+     "2023-06-09"
+    ],
+    "provider": "planetary-computer",
+    "sensor": "sentinel-2",
+    "tiles": {
+     "tms": "WebMercatorQuad",
+     "x": [
+      5815,
+      5824
+     ],
+     "y": [
+      13096,
+      13103
+     ],
+     "z": 15
+    }
+   },
+   "job_id": "cb893451-8897-546e-ab8c-65e51af77dbe"
   }
  ]
 }

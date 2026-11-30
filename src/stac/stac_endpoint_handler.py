@@ -10,7 +10,7 @@ import json
 import logging
 from dataclasses import dataclass
 from enum import Enum
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import planetary_computer
 from pydantic import BaseModel
@@ -31,6 +31,13 @@ class StacProvider(Enum):
 
     MICROSOFT_PLANETARY_COMPUTER = "Microsoft Planetary Computer"
     ELEMENT_84 = "Element 84"
+
+
+# How a request names a provider (v2 options.provider): stable, URL-safe keys.
+PROVIDER_KEYS: Dict[str, StacProvider] = {
+    "element-84": StacProvider.ELEMENT_84,
+    "planetary-computer": StacProvider.MICROSOFT_PLANETARY_COMPUTER,
+}
 
 
 class StacMapping(BaseModel):
@@ -204,6 +211,9 @@ class StacEndpointHandler:
         bbox: Bounds,
         windows: Sequence[Sequence[str]],
         sensor: str = DEFAULT_SENSOR,
+        keep: Optional[Callable[[Item], bool]] = None,
+        keep_description: str = "the scene filter",
+        only: Optional[StacProvider] = None,
     ) -> WindowSearch:
         """
         Search each window separately and return the first provider covering all.
@@ -218,32 +228,54 @@ class StacEndpointHandler:
             bbox: West, south, east, north in EPSG:4326.
             windows: ``[start, end]`` date windows.
             sensor: Sensor key selecting the provider chain.
+            keep: Keeps a scene when true. Applied here to what the provider
+                returned, not sent to it, so it behaves the same at every
+                provider; a provider counts as covering a window only with a
+                kept scene in it.
+            keep_description: ``keep`` in words, for the error it can cause.
+            only: Search only this provider, with no fallback.
 
         Raises:
-            ValueError: If the sensor is unknown.
-            RuntimeError: If no provider has scenes in every window.
+            ValueError: If the sensor is unknown, or ``only`` doesn't serve it.
+            RuntimeError: If no provider has (kept) scenes in every window.
         """
-        for provider in self.config.get_providers(sensor):
+        providers = self.config.get_providers(sensor)
+        if only is not None:
+            providers = [p for p in providers if p.id is only]
+            if not providers:
+                raise ValueError(f"{only.value} does not serve sensor '{sensor}'")
+        emptied_by_filter = False
+        for provider in providers:
             try:
                 client = PystacClient.open(provider.url)
-                found = tuple(
-                    latest_processing(
-                        in_window(
-                            list(
-                                client.search(
-                                    collections=[provider.collection],
-                                    bbox=list(bbox),
-                                    datetime=list(window_bounds(window[0], window[1])),
-                                ).items()
-                            ),
-                            window,
-                        )
+                returned = [
+                    in_window(
+                        list(
+                            client.search(
+                                collections=[provider.collection],
+                                bbox=list(bbox),
+                                datetime=list(window_bounds(window[0], window[1])),
+                            ).items()
+                        ),
+                        window,
                     )
                     for window in windows
-                )
+                ]
             except Exception as e:
                 self.logger.warning(f"Search failed at {provider.name}: {e}")
                 continue
+            kept = [
+                [item for item in items if keep(item)] if keep else items
+                for items in returned
+            ]
+            found = tuple(latest_processing(items) for items in kept)
+            if keep is not None and all(returned) and not all(kept):
+                emptied_by_filter = True
+                self.logger.info(
+                    f"{keep_description} leaves {provider.name} with "
+                    f"{[len(items) for items in kept]} of "
+                    f"{[len(items) for items in returned]} scenes per window"
+                )
             if all(found):
                 self.logger.info(
                     f"Using {provider.name} for {sensor}: "
@@ -253,6 +285,11 @@ class StacEndpointHandler:
             self.logger.info(
                 f"{provider.name} has no {sensor} scenes in at least one window; "
                 f"trying the next provider"
+            )
+        if emptied_by_filter:
+            raise RuntimeError(
+                f"{keep_description[:1].upper()}{keep_description[1:]} leaves no "
+                f"{sensor} scenes in at least one window"
             )
         raise RuntimeError(
             f"No STAC provider for sensor '{sensor}' has scenes in every window"
